@@ -21,6 +21,9 @@ import { pushPendingPunches } from '@/lib/freee-punches';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+// 1件ずつ順に送るので既定(10〜15秒)では足りない。
+// 超えると Vercel がプレーンテキストのエラーを返し、JSONとして読めない
+export const maxDuration = 60;
 
 async function authorize(req: NextRequest): Promise<string | null> {
   const secret = process.env.CRON_SECRET;

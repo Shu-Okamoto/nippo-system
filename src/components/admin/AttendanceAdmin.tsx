@@ -269,7 +269,7 @@ export function AttendanceAdmin() {
       const res = await fetch('/api/freee/sync', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setSync(await res.json());
+      setSync(await readJson(res));
     } catch {
       setSync(null);
     }
@@ -281,6 +281,24 @@ export function AttendanceAdmin() {
   useEffect(() => {
     loadSyncInfo();
   }, [loadSyncInfo]);
+
+  // API応答の読み取り。タイムアウトや関数クラッシュでは Vercel が
+  // プレーンテキストを返すため res.json() が落ち、原因が何も見えない。
+  // 本文をそのまま持ち上げて表示できるようにする
+  const readJson = async (res: Response): Promise<any> => {
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return {
+        error:
+          `サーバーが応答を返せませんでした (HTTP ${res.status})\n\n` +
+          `${text.slice(0, 800)}\n\n` +
+          '処理が時間内に終わらなかった可能性があります。' +
+          '期間を数日ずつに分けて送ってみてください。',
+      };
+    }
+  };
 
   // supabase.rpc() は Promise ではなく thenable を返すので PromiseLike で受ける
   const run = async (fn: () => PromiseLike<{ error: any }>, failMsg: string) => {
@@ -441,7 +459,7 @@ export function AttendanceAdmin() {
       const res = await fetch('/api/freee/employees', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const j = await res.json();
+      const j = await readJson(res);
       if (j.error) setDetail(`従業員一覧を取得できませんでした\n\n${j.error}`);
       else setEmployees(j.employees ?? []);
     } catch (err: any) {
@@ -472,7 +490,7 @@ export function AttendanceAdmin() {
           redirect_uri: exchangeRedirect.trim() || undefined,
         }),
       });
-      const j = await res.json();
+      const j = await readJson(res);
       if (j.ok) {
         setExchangeResult('freee と接続しました');
         setAuthCode('');
@@ -599,7 +617,7 @@ export function AttendanceAdmin() {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug, from, to }),
       });
-      const j = await res.json();
+      const j = await readJson(res);
       if (j.error) {
         setDetail(`勤務実績の送信に失敗しました\n\n${j.error}`);
       } else {
@@ -612,6 +630,13 @@ export function AttendanceAdmin() {
         // 対象外の理由を出す。退勤の打刻もれはここで気付ける
         if (j.skippedDetails?.length) {
           parts.push('', '【送信されなかった日】', j.skippedDetails.join('\n'));
+        }
+        if (j.resumeFrom) {
+          parts.push(
+            '',
+            `⚠ 時間内に終わらなかったため ${j.resumeFrom} の手前で打ち切りました。`,
+            `期間を ${j.resumeFrom} 〜 に変えて、もう一度送ってください。`
+          );
         }
         if (j.errors?.length) {
           parts.push('', '【失敗】', j.errors.join('\n\n'));
@@ -689,7 +714,7 @@ export function AttendanceAdmin() {
       const res = await fetch('/api/freee/diag', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setDiag(JSON.stringify(await res.json(), null, 2));
+      setDiag(JSON.stringify(await readJson(res), null, 2));
     } catch (err: any) {
       setDiag(`エラー: ${err.message}`);
     }
@@ -711,7 +736,7 @@ export function AttendanceAdmin() {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const j = await res.json();
+      const j = await readJson(res);
       if (j.error) {
         setSyncResult(`エラー: ${j.error}`);
         setDetail(`freee への送信に失敗しました\n\n${j.error}`);

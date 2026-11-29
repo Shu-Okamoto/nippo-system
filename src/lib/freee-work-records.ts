@@ -14,6 +14,8 @@ export type WorkRecordResult = {
   skippedDetails: string[];
   total: number;
   truncated: boolean;
+  // 時間切れで打ち切った場合、次に送るべき日。null なら最後まで処理した
+  resumeFrom: string | null;
 };
 
 // 1回の実行で送る上限。タイムアウトを避けるため
@@ -36,7 +38,9 @@ export async function pushWorkRecords(
   slug: string,
   from: string,
   to: string,
-  refresh?: () => Promise<string>
+  refresh?: () => Promise<string>,
+  // 処理を打ち切る時刻(ms)。関数のタイムアウトで応答ごと失うのを防ぐ
+  deadlineMs?: number
 ): Promise<WorkRecordResult> {
   const { data, error } = await sb.rpc('get_attendance_export', {
     p_slug: slug,
@@ -55,8 +59,16 @@ export async function pushWorkRecords(
   // トークンの取り直しは1回だけ。無効なまま繰り返しても意味がない
   let token = accessToken;
   let refreshed = false;
+  let resumeFrom: string | null = null;
 
   for (const r of rows.slice(0, LIMIT)) {
+    // 時間切れ。ここで止めて、どこまで送ったかを返す。
+    // 落ちるとVercelがプレーンテキストを返し、結果が何も分からなくなる
+    if (deadlineMs && Date.now() > deadlineMs) {
+      resumeFrom = r.date;
+      break;
+    }
+
     const start = r.rounded_start_time;
     const end = r.rounded_end_time;
 
@@ -124,5 +136,6 @@ export async function pushWorkRecords(
     skippedDetails,
     total: rows.length,
     truncated: rows.length > LIMIT,
+    resumeFrom,
   };
 }

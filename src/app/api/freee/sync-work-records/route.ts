@@ -22,6 +22,9 @@ import { pushWorkRecords } from '@/lib/freee-work-records';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+// 1件ずつ順に送るので既定(10〜15秒)では足りない。
+// 超えると Vercel がプレーンテキストのエラーを返し、JSONとして読めない
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const auth = req.headers.get('authorization');
@@ -67,8 +70,15 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await pushWorkRecords(sb, accessToken, body.slug, body.from, body.to, () =>
-      getAccessToken(sb, true)
+    // maxDuration より手前で切り上げ、結果を返せるようにする
+    const result = await pushWorkRecords(
+      sb,
+      accessToken,
+      body.slug,
+      body.from,
+      body.to,
+      () => getAccessToken(sb, true),
+      Date.now() + 45000
     );
     const authBroken = result.errors.some((e) =>
       /invalid_access_token|expired_access_token|\(401\)/.test(e)
