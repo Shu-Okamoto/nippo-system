@@ -21,6 +21,10 @@ export type WorkRecordResult = {
 // 1回の実行で送る上限。タイムアウトを避けるため
 const LIMIT = 100;
 
+// 同時に送る本数。1件3秒ほどかかるので並列にしないと月分が終わらない。
+// freee を叩きすぎないよう控えめにする
+const CONCURRENCY = 5;
+
 /**
  * 期間内の勤怠を freee の勤務実績として送る。
  *
@@ -50,25 +54,40 @@ export async function pushWorkRecords(
   if (error) throw new Error(`勤怠の取得に失敗しました: ${error.message}`);
 
   const rows = ((data as any)?.rows ?? []) as any[];
+  const targets = rows.slice(0, LIMIT);
+
   let sent = 0;
   let skipped = 0;
   let failed = 0;
   const errors: string[] = [];
   const skippedDetails: string[] = [];
 
-  // トークンの取り直しは1回だけ。無効なまま繰り返しても意味がない
+  // freee の勤務実績PUTは1件3秒ほどかかる。1件ずつでは月分が終わらないので
+  // 並列に送る。宛先は(従業員, 日付)ごとに独立しているので順序は関係ない
   let token = accessToken;
-  let refreshed = false;
-  let resumeFrom: string | null = null;
 
-  for (const r of rows.slice(0, LIMIT)) {
-    // 時間切れ。ここで止めて、どこまで送ったかを返す。
-    // 落ちるとVercelがプレーンテキストを返し、結果が何も分からなくなる
-    if (deadlineMs && Date.now() > deadlineMs) {
-      resumeFrom = r.date;
-      break;
+  // トークンの取り直しは全体で1回だけ。並列だと同時に何本も走るため、
+  // 同じ Promise を共有して1回に畳む
+  let refreshing: Promise<string> | null = null;
+  const refreshOnce = async (): Promise<string> => {
+    if (!refresh) throw new Error('トークンを取り直せません');
+    if (!refreshing) {
+      refreshing = refresh().then((t) => {
+        token = t;
+        return t;
+      });
     }
+    return refreshing;
+  };
 
+  // 完了した行。打ち切り時に「まだ終わっていない最初の行」を知るのに使う。
+  // 並列なので完了順は前後する。再送は冪等なので、取りこぼすより
+  // 少し重複するほうを選ぶ
+  const done = new Array<boolean>(targets.length).fill(false);
+  let next = 0;
+  let stopped = false;
+
+  const sendOne = async (r: any): Promise<void> => {
     const start = r.rounded_start_time;
     const end = r.rounded_end_time;
 
@@ -87,37 +106,30 @@ export async function pushWorkRecords(
       if (skippedDetails.length < 20) {
         skippedDetails.push(`${r.staff_name} ${r.date}: ${reason}`);
       }
-      continue;
+      return;
     }
 
     const firstBreak =
       Array.isArray(r.breaks) && r.breaks.length > 0 ? r.breaks[0]?.begin ?? null : null;
 
+    const put = (t: string) =>
+      putWorkRecord(
+        t,
+        String(r.freee_employee_id),
+        r.date,
+        start,
+        end,
+        r.rounded_break_minutes ?? 0,
+        firstBreak
+      );
+
     try {
       try {
-        await putWorkRecord(
-          token,
-          String(r.freee_employee_id),
-          r.date,
-          start,
-          end,
-          r.rounded_break_minutes ?? 0,
-          firstBreak
-        );
+        await put(token);
       } catch (err) {
         // 期限内のはずのトークンが無効なことがある。1度だけ取り直す
-        if (!refresh || refreshed || !isUnauthorizedError(err)) throw err;
-        refreshed = true;
-        token = await refresh();
-        await putWorkRecord(
-          token,
-          String(r.freee_employee_id),
-          r.date,
-          start,
-          end,
-          r.rounded_break_minutes ?? 0,
-          firstBreak
-        );
+        if (!refresh || !isUnauthorizedError(err)) throw err;
+        await put(await refreshOnce());
       }
       sent++;
     } catch (err: any) {
@@ -126,6 +138,31 @@ export async function pushWorkRecords(
         errors.push(`${r.staff_name} ${r.date}: ${String(err?.message ?? err).slice(0, 500)}`);
       }
     }
+  };
+
+  // 取り口を1つにして、同時に走る本数を抑える
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      if (deadlineMs && Date.now() > deadlineMs) {
+        stopped = true;
+        return;
+      }
+      const i = next++;
+      if (i >= targets.length) return;
+      await sendOne(targets[i]);
+      done[i] = true;
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, targets.length) }, () => worker())
+  );
+
+  // 打ち切った場合、まだ終わっていない最初の行の日付から再開させる
+  let resumeFrom: string | null = null;
+  if (stopped) {
+    const i = done.findIndex((d) => !d);
+    resumeFrom = i >= 0 ? targets[i].date : null;
   }
 
   return {
