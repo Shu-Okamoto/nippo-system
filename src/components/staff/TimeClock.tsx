@@ -110,6 +110,7 @@ export function TimeClock({ slug }: { slug: string }) {
   };
 
   const requirePin = board?.require_pin ?? true;
+  const isHq = board?.is_hq ?? false;
 
   const punch = async (type: ClockEventType) => {
     if (!selected || busy) return;
@@ -233,17 +234,27 @@ export function TimeClock({ slug }: { slug: string }) {
       )}
 
       <div className="px-5 pb-6 flex items-center justify-between text-xs">
-        <Link href={`/store/${slug}/today`} className="font-mincho font-bold text-muted hover:text-ink">
-          → 日報入力へ
-        </Link>
+        {/* 本部は日報を書かないので導線を出さない */}
+        {isHq ? (
+          <span />
+        ) : (
+          <Link href={`/store/${slug}/today`} className="font-mincho font-bold text-muted hover:text-ink">
+            → 日報入力へ
+          </Link>
+        )}
         <button onClick={() => load()} className="font-mono text-muted hover:text-ink">
           ↻ 最新の状態に更新
         </button>
       </div>
 
       <p className="px-5 pb-10 text-[11px] text-muted leading-relaxed">
-        打刻は勤怠記録として保存されます。日報の「ワークスケジュール(実績)」は
-        別管理なので、日報側でもこれまで通り入力してください。
+        打刻は勤怠記録として保存されます。
+        {!isHq && (
+          <>
+            日報の「ワークスケジュール(実績)」は
+            別管理なので、日報側でもこれまで通り入力してください。
+          </>
+        )}
         PINを忘れた場合や誤って押した場合は本部に連絡してください。
       </p>
     </div>

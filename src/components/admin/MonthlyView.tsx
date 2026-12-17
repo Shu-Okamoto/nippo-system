@@ -59,7 +59,9 @@ export function MonthlyView() {
       .select('*')
       .eq('is_active', true)
       .order('id');
-    const storeList = (storeData || []) as Store[];
+    // 本部は日報を書かないので月間レポートからは外す。
+    // (本部の勤怠は勤怠管理の画面で見る)
+    const storeList = ((storeData || []) as Store[]).filter((s) => !s.is_hq);
     setStores(storeList);
     setShiftStoreId((prev) => prev ?? storeList[0]?.id ?? null);
 

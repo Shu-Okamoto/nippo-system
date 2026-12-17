@@ -10,6 +10,9 @@ export type Store = {
   open_time: string;
   close_time: string;
   is_active: boolean;
+  // 本部。勤怠打刻のためだけの行で、日報は持たない。
+  // 37_hq_store.sql を流す前のDBでは undefined になるので真偽判定で扱う
+  is_hq?: boolean;
 };
 
 export type Staff = {
@@ -145,6 +148,9 @@ export type PersonalClockBoard = {
 
 export type ClockBoard = {
   store_name: string;
+  // 本部。日報が無いので日報への導線と案内文を出さない。
+  // 37_hq_store.sql を流す前は undefined
+  is_hq?: boolean;
   today: string;
   server_time: string;
   // 全体設定。false なら PIN 入力なしで打刻できる

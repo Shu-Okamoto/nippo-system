@@ -84,7 +84,14 @@ export function StoresMaster() {
           {rows.map((r) => (
             <tr key={r.id} className={`border-b border-ink ${!r.is_active ? 'text-stone-400' : ''}`}>
               <td className="p-2.5 font-mono">{r.id}</td>
-              <td className="p-2.5">{r.name}</td>
+              <td className="p-2.5">
+                {r.name}
+                {r.is_hq && (
+                  <span className="ml-2 inline-block px-1.5 py-0.5 text-[10px] font-bold border-2 border-ink bg-paper2 align-middle">
+                    本部（打刻のみ・日報なし）
+                  </span>
+                )}
+              </td>
               <td className="p-2.5 font-mono text-xs">/store/{r.slug}</td>
               <td className="p-2.5 font-mono text-xs">{r.open_time.slice(0,5)} - {r.close_time.slice(0,5)}</td>
               <td className="p-2.5 text-center">

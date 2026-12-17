@@ -101,6 +101,13 @@ export default function TodayPage({ params }: { params: { slug: string } }) {
         setLoading(false);
         return;
       }
+      // 本部は打刻のためだけの行。日報を作ると本部ダッシュボードに
+      // 空の日報が並ぶので入口で止める
+      if (s.is_hq) {
+        setError('本部は日報を使用しません。勤怠打刻をご利用ください');
+        setLoading(false);
+        return;
+      }
       setStore(s);
 
       const { data: staffData } = await supabase
