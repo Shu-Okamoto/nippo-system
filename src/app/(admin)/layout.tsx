@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
+  const [payroll, setPayroll] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -17,6 +18,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       }
       setEmail(data.session.user.email || null);
       setReady(true);
+      // 給与担当者に登録された人にだけ給与計算を見せる。
+      // 38_payroll.sql が未実行なら error になり、リンクは出ない
+      supabase.rpc('is_payroll_admin').then(({ data: ok }) => setPayroll(ok === true));
     });
   }, [router]);
 
@@ -31,6 +35,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/dashboard" className="px-3 py-1 border-2 border-ink hover:bg-paper2">ダッシュボード</Link>
             <Link href="/monthly" className="px-3 py-1 border-2 border-ink hover:bg-paper2">月間レポート</Link>
             <Link href="/attendance" className="px-3 py-1 border-2 border-ink hover:bg-paper2">勤怠管理</Link>
+            {payroll && (
+              <Link href="/payroll" className="px-3 py-1 border-2 border-ink hover:bg-paper2">給与計算</Link>
+            )}
             <Link href="/admin" className="px-3 py-1 border-2 border-ink hover:bg-paper2">マスタ管理</Link>
           </nav>
         </div>

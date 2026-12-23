@@ -42,6 +42,14 @@ input:focus, textarea:focus, select:focus { outline: none; background: #fff8e8; 
     page-break-inside: avoid;
   }
 
+  /* 給与明細は1人1ページ。最後の人のあとに白紙を出さない */
+  .payslip-page {
+    break-after: page;
+  }
+  .payslip-page:last-child {
+    break-after: auto;
+  }
+
   /* 全体のフォントを少し小さくして2店舗分を1枚に */
   .print-area {
     font-size: 11px;
