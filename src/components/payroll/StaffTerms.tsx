@@ -84,13 +84,19 @@ function Editor({ staffId, master, onSaved }: { staffId: number; master: Payroll
     if (f.allowances.some((a) => !a.name.trim() || !Number.isInteger(a.amount) || a.amount <= 0)) {
       return alert('手当の名前と金額を入力してください');
     }
+    const deductions = f.deductions ?? [];
+    if (deductions.some((d) => !d.name.trim() || !Number.isInteger(d.amount) || d.amount <= 0)) {
+      return alert('毎月の控除の名前と金額を入力してください');
+    }
     if (!isNew && !confirm(
       `${monthLabel(f.effective_month)}からの条件を上書きします。\n昇給や変更の場合は、適用開始月を変えて保存すると前の条件が残ります。\n\n上書きしますか?`
     )) return;
     setBusy(true);
     const { updated_at: _drop, ...row } = f as PayTerms & { updated_at?: string };
     const { error } = await supabase.from('staff_pay_terms').upsert(row);
-    if (error) alert(error.message);
+    // PGRST204 = 列が無い
+    if (error?.code === 'PGRST204') alert('毎月の控除を使うには 39_payroll_deductions.sql を実行してください');
+    else if (error) alert(error.message);
     else await onSaved();
     setBusy(false);
   };
@@ -240,6 +246,29 @@ function Editor({ staffId, master, onSaved }: { staffId: number; master: Payroll
               onChange={(e) => set({ dependents: Math.min(20, num(e.target.value)) })} />
           </label>
         )}
+      </fieldset>
+
+      <fieldset className="border-t border-ink/40 pt-3 space-y-2">
+        <legend className="text-sm font-bold pr-2">毎月の控除(所得補償保険など)</legend>
+        {(f.deductions ?? []).map((d, i, all) => {
+          const upd = (p: Partial<typeof d>) =>
+            set({ deductions: all.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+          return (
+            <div key={i} className="flex flex-wrap gap-2 items-center text-sm">
+              <input aria-label="控除の名前" value={d.name} placeholder="所得補償保険" className={`${INPUT} w-40`}
+                onChange={(e) => upd({ name: e.target.value })} />
+              <input aria-label="控除の金額" type="number" min={0} value={d.amount || ''}
+                className={`${INPUT} w-28 text-right font-mono`} onChange={(e) => upd({ amount: num(e.target.value) })} />円
+              <button className="text-xs underline"
+                onClick={() => set({ deductions: all.filter((_, j) => j !== i) })}>削除</button>
+            </div>
+          );
+        })}
+        <button className="text-sm underline font-bold"
+          onClick={() => set({ deductions: [...(f.deductions ?? []), { name: '', amount: 0 }] })}>
+          + 控除を追加
+        </button>
+        <p className="text-xs text-muted">税と社会保険料を計算したあとの手取りから引きます。</p>
       </fieldset>
 
       <button disabled={busy} onClick={save}

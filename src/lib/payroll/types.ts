@@ -11,6 +11,9 @@ export type Allowance = {
   in_overtime_base: boolean;
 };
 
+// 毎月決まって引くもの(所得補償保険など)。税・保険料を計算したあとに引く
+export type MonthlyDeduction = { name: string; amount: number };
+
 // 人ごとの給与条件。適用開始月ごとに履歴を持つ
 export type PayTerms = {
   staff_id: number;
@@ -23,6 +26,8 @@ export type PayTerms = {
   // 管理監督者は false。時間外・休日の割増が付かない(深夜は付く)
   overtime_eligible: boolean;
   allowances: Allowance[];
+  // 39_payroll_deductions.sql が未実行だと列が無く undefined になる
+  deductions?: MonthlyDeduction[];
   commute_type: CommuteType;
   commute_amount: number;
   // 通勤手当の1か月の非課税限度額。超えた分は課税される

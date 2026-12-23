@@ -328,6 +328,20 @@ test('調整: 欠勤控除は課税額を減らし、立替精算は課税しな
   assert.equal(r.net, 193000 - tax - 2000);
 });
 
+test('毎月の控除は手取りだけを減らし、税や保険料を変えない', () => {
+  const t = {
+    pay_type: 'monthly' as const, base_amount: 250000, health_standard: 260000,
+    pension_standard: 260000, employment_insured: true,
+  };
+  const before = slip(t, []);
+  const after = slip({ ...t, deductions: [{ name: '所得補償保険', amount: 1980 }] }, []);
+  assert.equal(amountOf(after.deductions, '所得補償保険'), 1980);
+  assert.equal(after.net, before.net - 1980);
+  assert.equal(after.gross, before.gross);
+  assert.equal(after.social_total, before.social_total);
+  assert.equal(amountOf(after.deductions, '所得税'), amountOf(before.deductions, '所得税'));
+});
+
 test('支給と控除の合計が手取りと合う', () => {
   const r = slip(
     {

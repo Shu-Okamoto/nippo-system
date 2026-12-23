@@ -417,6 +417,9 @@ export function calcSlip(a: SlipArgs): SlipResult {
   const resident = residentTaxFor(a.residentTaxes, a.staffId, a.payDate);
   if (resident !== null) deduct('住民税', resident);
 
+  // ---- 毎月の控除。税や保険料の計算には影響しない ----
+  for (const x of t?.deductions ?? []) deduct(x.name, x.amount);
+
   for (const x of input.adjustments) {
     if (x.kind === 'deduction') deduct(x.name, x.amount);
   }
